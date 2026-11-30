@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    
+<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>
+
+<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
+
+<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>بقالتي</title>
@@ -84,6 +91,36 @@
 </head>
 
 <body>
+
+<div id="loginSection">
+    <h2>تسجيل الدخول إلى بقالتي</h2>
+
+    <input
+        type="email"
+        id="loginEmail"
+        placeholder="البريد الإلكتروني"
+    >
+
+    <input
+        type="password"
+        id="loginPassword"
+        placeholder="كلمة المرور"
+    >
+
+    <button onclick="login()">
+        تسجيل الدخول
+    </button>
+
+    <p id="loginMessage"></p>
+</div>
+<div id="appSection" style="display:none;">
+    <button type="button" onclick="logout()">
+    تسجيل الخروج
+</button>
+    
+<button type="button" onclick="migrateProducts()">
+    نقل المنتجات القديمة إلى Firebase
+</button>
 
     <h1>🛒 بقالتي</h1>
 
@@ -178,8 +215,73 @@
 
         <div id="products"></div>
     </div>
-
+</div>
     <script>
+
+const firebaseConfig = {
+    apiKey: "AIzaSyAj1rBddORQDdvF-puGUzf7T7ZcEuSpBPE",
+    authDomain: "bqalaty-9ae95.firebaseapp.com",
+    projectId: "bqalaty-9ae95",
+    storageBucket: "bqalaty-9ae95.firebasestorage.app",
+    messagingSenderId: "519746891327",
+    appId: "1:519746891327:web:7f72adff82ab503453528a"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+async function login() {
+    const email =
+        document.getElementById("loginEmail").value.trim();
+
+    const password =
+        document.getElementById("loginPassword").value;
+
+    const message =
+        document.getElementById("loginMessage");
+
+    if (!email || !password) {
+        message.textContent =
+            "أدخل البريد الإلكتروني وكلمة المرور.";
+        return;
+    }
+
+    message.textContent = "جاري تسجيل الدخول...";
+
+    try {
+        await auth.signInWithEmailAndPassword(
+            email,
+            password
+        );
+
+        message.textContent = "تم تسجيل الدخول بنجاح.";
+
+        document.getElementById("loginPassword").value = "";
+
+    } catch (error) {
+        message.textContent =
+            "تعذر تسجيل الدخول، تأكد من بياناتك.";
+    }
+}
+
+async function logout() {
+    try {
+        if (scannerRunning) {
+            await stopScanner();
+        }
+
+        await auth.signOut();
+
+        document.getElementById("loginMessage")
+            .textContent = "تم تسجيل الخروج.";
+
+    } catch (error) {
+        alert("تعذر تسجيل الخروج.");
+        console.error(error);
+    }
+}
 
         // المنتجات المحفوظة على الجهاز
         let products = JSON.parse(
@@ -191,88 +293,214 @@
 
 
         // حفظ المنتجات
-        function saveProducts() {
-            localStorage.setItem(
-                "products",
-                JSON.stringify(products)
-            );
+        
+async function migrateProducts() {
+    if (!auth.currentUser) {
+        alert("يجب تسجيل الدخول أولاً.");
+        return;
+    }
+
+    try {
+        const oldProducts = JSON.parse(
+            localStorage.getItem("products") || "{}"
+        );
+
+        const entries = Object.entries(oldProducts);
+
+        if (entries.length === 0) {
+            alert("لا توجد منتجات قديمة لنقلها.");
+            return;
         }
+
+        if (!confirm("هل تريد نقل المنتجات القديمة؟")) {
+            return;
+        }
+
+        let added = 0;
+        let skipped = 0;
+
+        for (const [barcode, product] of entries) {
+            const ref = db.collection("products").doc(barcode);
+
+            const wasAdded = await db.runTransaction(
+                async (transaction) => {
+                    const existing = await transaction.get(ref);
+
+                    if (existing.exists) {
+                        return false;
+                    }
+
+                    transaction.set(ref, {
+                        name: product.name,
+                        price: product.price
+                    });
+
+                    return true;
+                }
+            );
+
+            if (wasAdded) {
+                added++;
+            } else {
+                skipped++;
+            }
+        }
+
+        alert(
+            "تم النقل بنجاح.\n" +
+            "المنتجات المنقولة: " + added + "\n" +
+            "المنتجات الموجودة مسبقاً: " + skipped
+        );
+
+    } catch (error) {
+        alert("تعذر إكمال النقل. يمكنك المحاولة مرة أخرى.");
+        console.error(error);
+    }
+}
+
+let unsubscribeProducts = null;
+
+function loadProducts() {
+    if (unsubscribeProducts) {
+        unsubscribeProducts();
+    }
+
+    unsubscribeProducts = db.collection("products")
+        .onSnapshot((snapshot) => {
+
+            products = Object.create(null);
+
+            snapshot.forEach((doc) => {
+                products[doc.id] = doc.data();
+            });
+
+            showProducts();
+
+            document.getElementById("loginSection")
+                .style.display = "none";
+
+            document.getElementById("appSection")
+                .style.display = "block";
+
+        }, (error) => {
+            document.getElementById("appSection")
+                .style.display = "none";
+
+            document.getElementById("loginSection")
+                .style.display = "block";
+
+            document.getElementById("loginMessage")
+                .textContent = "تعذر الوصول إلى المنتجات.";
+
+            console.error(error);
+        });
+}
+
+auth.onAuthStateChanged((user) => {
+    if (unsubscribeProducts) {
+        unsubscribeProducts();
+        unsubscribeProducts = null;
+    }
+
+    document.getElementById("appSection")
+        .style.display = "none";
+
+    document.getElementById("loginSection")
+        .style.display = "block";
+
+    if (user) {
+        loadProducts();
+    } else {
+        products = Object.create(null);
+        cart = [];
+        showProducts();
+        showCart();
+    }
+});
 
 
         // إضافة منتج جديد
-        function addProduct() {
+       
+async function addProduct() {
+    const barcode =
+        document.getElementById("barcode").value.trim();
 
-            const barcode =
-                document.getElementById("barcode").value.trim();
+    const name =
+        document.getElementById("name").value.trim();
 
-            const name =
-                document.getElementById("name").value.trim();
+    const price =
+        parseFloat(document.getElementById("price").value);
 
-            const price =
-                parseFloat(
-                    document.getElementById("price").value
-                );
+    if (!barcode || !name || !Number.isFinite(price) || price < 0) {
+        alert("أدخل الباركود والاسم والسعر بشكل صحيح.");
+        return;
+    }
 
-            if (!barcode || !name || isNaN(price)) {
-                alert("أدخل الباركود والاسم والسعر.");
-                return;
-            }
+    if (!auth.currentUser) {
+        alert("يجب تسجيل الدخول أولاً.");
+        return;
+    }
 
-            products[barcode] = {
-                name: name,
-                price: price
-            };
+    try {
+        await db.collection("products").doc(barcode).set({
+            name: name,
+            price: price
+        });
 
-            saveProducts();
-            showProducts();
+        document.getElementById("barcode").value = "";
+        document.getElementById("name").value = "";
+        document.getElementById("price").value = "";
 
-            document.getElementById("barcode").value = "";
-            document.getElementById("name").value = "";
-            document.getElementById("price").value = "";
+        alert("تم حفظ المنتج بنجاح.");
 
-            alert("تم حفظ المنتج بنجاح.");
-        }
-
+    } catch (error) {
+        alert("تعذر حفظ المنتج.");
+        console.error(error);
+    }
+}
 
         // عرض المنتجات
-        function showProducts() {
+        
+function showProducts() {
+    const container = document.getElementById("products");
+    container.innerHTML = "";
 
-            const container =
-                document.getElementById("products");
+    for (const barcode in products) {
+        const product = products[barcode];
 
-            container.innerHTML = "";
+        const div = document.createElement("div");
+        div.className = "product";
 
-            for (const barcode in products) {
+        const info = document.createElement("div");
 
-                const product = products[barcode];
+        const name = document.createElement("strong");
+        name.textContent = product.name;
 
-                const div = document.createElement("div");
+        info.appendChild(name);
+        info.appendChild(document.createElement("br"));
 
-                div.className = "product";
+        info.append("الباركود: " + barcode);
+        info.appendChild(document.createElement("br"));
 
-                div.innerHTML = `
-                    <div>
-                        <strong>${product.name}</strong><br>
-                        الباركود: ${barcode}<br>
-                        السعر: ${product.price.toFixed(2)} ريال
-                    </div>
-                   <button
-    onclick="addToCart('${barcode}')"
->
-    إضافة للسلة
-</button>
+        info.append("السعر: " + Number(product.price).toFixed(2) + " ريال");
 
-<button
-    class="delete-button"
-    onclick="deleteProduct('${barcode}')"
->
-    حذف
-</button>
-                `;
+        const addButton = document.createElement("button");
+        addButton.textContent = "إضافة للسلة";
+        addButton.onclick = () => addToCart(barcode);
 
-                container.appendChild(div);
-            }
-        }
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "delete-button";
+        deleteButton.textContent = "حذف";
+        deleteButton.onclick = () => deleteProduct(barcode);
+
+        div.appendChild(info);
+        div.appendChild(addButton);
+        div.appendChild(deleteButton);
+
+        container.appendChild(div);
+    }
+}
+
 
 
         // إضافة منتج إلى السلة
@@ -369,14 +597,28 @@ function changeQuantity(index, amount) {
 
 
         // حذف منتج من المنتجات المسجلة
-        function deleteProduct(barcode) {
+        
+async function deleteProduct(barcode) {
+    if (!auth.currentUser) {
+        alert("يجب تسجيل الدخول أولاً.");
+        return;
+    }
 
-            delete products[barcode];
+    if (!confirm("هل أنت متأكد من حذف هذا المنتج؟")) {
+        return;
+    }
 
-            saveProducts();
-            showProducts();
-        }
+    try {
+        await db.collection("products")
+            .doc(barcode).delete();
 
+        alert("تم حذف المنتج بنجاح.");
+
+    } catch (error) {
+        alert("تعذر حذف المنتج.");
+        console.error(error);
+    }
+}
 
         // مسح السلة
         function clearCart() {
