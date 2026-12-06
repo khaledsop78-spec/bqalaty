@@ -232,6 +232,14 @@ firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
 
+db.enablePersistence({ synchronizeTabs: true })
+    .then(() => {
+        console.log("Offline persistence enabled");
+    })
+    .catch((error) => {
+        console.error("Offline persistence error:", error);
+    });
+
 async function login() {
     const email =
         document.getElementById("loginEmail").value.trim();
@@ -899,6 +907,20 @@ async function stopScanner() {
 }
 
     </script>
+
+<script>
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js")
+            .then(() => {
+                console.log("Service Worker registered");
+            })
+            .catch((error) => {
+                console.error("Service Worker error:", error);
+            });
+    });
+}
+</script>
 
 </body>
 </html>
