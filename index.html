@@ -124,6 +124,17 @@
 
     <h1>🛒 بقالتي</h1>
 
+<div id="connectionStatus" style="
+    text-align: center;
+    padding: 10px;
+    margin-bottom: 15px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: bold;
+">
+    جاري التحقق من الاتصال...
+</div>
+
     <!-- السلة -->
     <div class="card">
         <h2>السلة</h2>
@@ -366,6 +377,41 @@ async function migrateProducts() {
     }
 }
 
+let productsFromCache = true;
+let pendingChanges = false;
+
+function updateConnectionStatus() {
+    const status = document.getElementById("connectionStatus");
+
+    if (!status) return;
+
+    if (!navigator.onLine) {
+        status.textContent = "● غير متصل — الوضع المحلي";
+        status.style.background = "#fee2e2";
+        status.style.color = "#991b1b";
+
+    } else if (pendingChanges) {
+        status.textContent = "● توجد تعديلات بانتظار المزامنة";
+        status.style.background = "#fef3c7";
+        status.style.color = "#92400e";
+
+    } else if (productsFromCache) {
+        status.textContent = "● جاري الاتصال بقاعدة البيانات";
+        status.style.background = "#fef3c7";
+        status.style.color = "#92400e";
+
+    } else {
+        status.textContent = "● متصل — البيانات متزامنة";
+        status.style.background = "#dcfce7";
+        status.style.color = "#166534";
+    }
+}
+
+window.addEventListener("online", updateConnectionStatus);
+window.addEventListener("offline", updateConnectionStatus);
+
+updateConnectionStatus();
+
 let unsubscribeProducts = null;
 
 function loadProducts() {
@@ -374,7 +420,13 @@ function loadProducts() {
     }
 
     unsubscribeProducts = db.collection("products")
-        .onSnapshot((snapshot) => {
+        
+.onSnapshot({ includeMetadataChanges: true }, (snapshot) => {
+    productsFromCache = snapshot.metadata.fromCache;
+    pendingChanges = snapshot.metadata.hasPendingWrites;
+
+    updateConnectionStatus();
+
 
             products = Object.create(null);
 
@@ -450,16 +502,21 @@ async function addProduct() {
     }
 
     try {
-        await db.collection("products").doc(barcode).set({
+        db.collection("products").doc(barcode).set({
             name: name,
-            price: price
+           price: price
+            }).catch((error) => {
+    alert("تعذر حفظ المنتج أو مزامنته.");
+    console.error(error);
         });
 
         document.getElementById("barcode").value = "";
         document.getElementById("name").value = "";
         document.getElementById("price").value = "";
 
-        alert("تم حفظ المنتج بنجاح.");
+        
+alert("تم إرسال طلب حفظ المنتج، تابع حالة المزامنة.");
+
 
     } catch (error) {
         alert("تعذر حفظ المنتج.");
@@ -617,10 +674,14 @@ async function deleteProduct(barcode) {
     }
 
     try {
-        await db.collection("products")
-            .doc(barcode).delete();
+        
+db.collection("products").doc(barcode).delete()
+    .catch((error) => {
+        alert("تعذر حذف المنتج أو مزامنته.");
+        console.error(error);
+    });
 
-        alert("تم حذف المنتج بنجاح.");
+alert("تم إرسال طلب حذف المنتج، تابع حالة المزامنة.");
 
     } catch (error) {
         alert("تعذر حذف المنتج.");
