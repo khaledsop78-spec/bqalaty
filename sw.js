@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "bqalaty-offline-v1";
+const CACHE_NAME = "bqalaty-offline-v2";
 
 const FILES_TO_CACHE = [
     "./",
