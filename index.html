@@ -87,6 +87,22 @@
             text-align: center;
             margin-top: 15px;
         }
+    
+        body { max-width: 850px; margin: auto; }
+        #navigation { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:12px 0; }
+        #navigation button { font-size:14px; padding:12px 4px; background:#e2e8f0; color:#334155; margin:0; }
+        #navigation button.active { background:#1976d2; color:white; }
+        [hidden] { display:none !important; }
+        #products .product { gap:8px; padding:9px 0; }
+        .product-info { flex:1; min-width:0; overflow-wrap:anywhere; font-size:14px; }
+        .product-meta { display:block; color:#64748b; font-size:11px; margin-top:3px; }
+        .product-actions { display:flex; gap:4px; flex-shrink:0; }
+        #products .product-actions button { padding:8px 6px; font-size:12px; min-width:36px; }
+        #products { max-height:65vh; overflow-y:auto; }
+        #cameraPanel { margin-bottom:12px; }
+        #cart .product { flex-wrap:wrap; }
+        #settingsPanel { margin-bottom:12px; }
+        #settingsPanel summary { cursor:pointer; color:#64748b; font-size:13px; }
     </style>
 </head>
 
@@ -114,7 +130,8 @@
     <p id="loginMessage"></p>
 </div>
 <div id="appSection" style="display:none;">
-    <button type="button" onclick="logout()">
+    <details id="settingsPanel"><summary>الإعدادات</summary>
+<button type="button" onclick="logout()">
     تسجيل الخروج
 </button>
     
@@ -122,7 +139,13 @@
     نقل المنتجات القديمة إلى Firebase
 </button>
 
+</details>
     <h1>🛒 بقالتي</h1>
+    <nav id="navigation" aria-label="أقسام التطبيق">
+      <button type="button" data-section="checkout" class="active" onclick="showSection('checkout')">🛒 المحاسبة</button>
+      <button type="button" data-section="products" onclick="showSection('products')">📦 المنتجات</button>
+      <button type="button" data-section="register" onclick="showSection('register')">➕ التسجيل</button>
+    </nav>
 
 <div id="connectionStatus" style="
     text-align: center;
@@ -135,13 +158,7 @@
     جاري التحقق من الاتصال...
 </div>
 
-    <!-- السلة -->
-    <div class="card">
-        <h2>السلة</h2>
-<button class="scan-button" onclick="startScanner()">
-    📷 مسح الباركود
-</button>
-
+<div id="cameraPanel">
 <div id="scanner"
      style="width:100%;display:none;border-radius:12px;overflow:hidden">
 </div>
@@ -155,26 +172,36 @@
     </video>
 </div>
 
+<details id="cameraDiagnostics"><summary>اختبارات الكاميرا</summary>
 <button id="directCameraButton"
         onclick="testDirectCamera()"
         style="width:100%;padding:12px;margin:10px 0">
     🔍 اختبار الكاميرا المباشر
 </button>
-    <button onclick="listAvailableCameras()"
+    <button id="lensButton" onclick="listAvailableCameras()"
         style="width:100%;padding:12px;margin:10px 0">
     📷 فحص العدسات المتاحة
     </button>    
+</details>
 <div id="zoomControls" style="display:none;gap:10px;margin:10px 0">
     <button onclick="setCameraZoom(2)">تكبير 2×</button>
     <button onclick="setCameraZoom(1)">رجوع 1×</button>
 </div>
-</button>
 <button onclick="stopScanner()"
         id="stopScanner"
         style="display:none">
     إيقاف الكاميرا
 </button>
-        <div id="cart"></div>
+        
+</div>
+    <!-- السلة -->
+    <div class="card" id="checkoutSection">
+        <h2>السلة</h2>
+<button class="scan-button" onclick="startScanner()">
+    📷 مسح الباركود
+</button>
+
+<div id="cart"></div>
 
         <div class="total">
             الإجمالي: <span id="total">0.00</span> ريال
@@ -186,7 +213,7 @@
     </div>
 
     <!-- إضافة منتج -->
-    <div class="card">
+    <div class="card" id="registerSection" hidden>
         <h2>إضافة منتج</h2>
 
         <input
@@ -231,7 +258,7 @@
     </div>
 
     <!-- المنتجات -->
-    <div class="card">
+    <div class="card" id="productsSection" hidden>
         <h2>المنتجات المسجلة</h2>
 
 <input
@@ -308,6 +335,7 @@ async function logout() {
             await stopScanner();
         }
 cancelEdit();
+        await showSection("checkout");
         await auth.signOut();
 
         document.getElementById("loginMessage")
@@ -545,6 +573,32 @@ alert("تم إرسال طلب حفظ المنتج، تابع حالة المزا
 
         // عرض المنتجات
         
+let currentSection = "checkout";
+let scannerStarting = false;
+async function showSection(section) {
+    if (!["checkout", "products", "register"].includes(section)) return;
+    if (scannerStarting) { alert("انتظر تشغيل الكاميرا أولاً."); return; }
+    if (section !== currentSection) {
+        if (html5QrCode) await stopScanner();
+        if (directCameraStream) {
+            directCameraStream.getTracks().forEach(track => track.stop());
+            directCameraStream = null;
+            document.getElementById("directVideo").srcObject = null;
+            document.getElementById("directCamera").style.display = "none";
+        }
+    }
+    currentSection = section;
+    for (const name of ["checkout", "products", "register"]) {
+        document.getElementById(name + "Section").hidden = name !== section;
+    }
+    document.querySelectorAll("#navigation button").forEach(button => {
+        button.classList.toggle("active", button.dataset.section === section);
+    });
+    document.getElementById("cameraPanel").hidden = section === "products";
+    document.getElementById("cameraDiagnostics").hidden = section !== "checkout";
+    document.getElementById("directCameraButton").hidden = section !== "checkout";
+    document.getElementById("lensButton").hidden = section !== "checkout";
+}
 function showProducts() {
     const container = document.getElementById("products");
     container.innerHTML = "";
@@ -566,20 +620,21 @@ if (
         div.className = "product";
 
         const info = document.createElement("div");
+        info.className = "product-info";
 
         const name = document.createElement("strong");
         name.textContent = product.name;
 
         info.appendChild(name);
-        info.appendChild(document.createElement("br"));
-
-        info.append("الباركود: " + barcode);
-        info.appendChild(document.createElement("br"));
-
-        info.append("السعر: " + Number(product.price).toFixed(2) + " ريال");
+        const meta = document.createElement("span");
+        meta.className = "product-meta";
+        meta.textContent = barcode + " • " + Number(product.price).toFixed(2) + " ريال";
+        info.appendChild(meta);
 
         const addButton = document.createElement("button");
-        addButton.textContent = "إضافة للسلة";
+        addButton.textContent = "+";
+        addButton.title = "إضافة للسلة";
+        addButton.setAttribute("aria-label", "إضافة للسلة");
         addButton.onclick = () => addToCart(barcode);
 
 const editButton = document.createElement("button");
@@ -592,14 +647,10 @@ editButton.onclick = () => editProduct(barcode);
         deleteButton.textContent = "حذف";
         deleteButton.onclick = () => deleteProduct(barcode);
 
-        div.appendChild(info);
-        div.appendChild(addButton);
-        
-div.appendChild(editButton);
-
-        div.appendChild(deleteButton);
-
-       
+        const actions = document.createElement("div");
+        actions.className = "product-actions";
+        actions.append(addButton, editButton, deleteButton);
+        div.append(info, actions);
         container.appendChild(div);
     }
 
@@ -724,7 +775,7 @@ function cancelEdit() {
     document.getElementById("cancelEditButton").style.display = "none";
 }
 
-function editProduct(barcode) {
+async function editProduct(barcode) {
     const product = products[barcode];
 
     if (!product) {
@@ -732,6 +783,8 @@ function editProduct(barcode) {
         return;
     }
 
+    await showSection("register");
+    if (currentSection !== "register") return;
     document.getElementById("barcode").value = barcode;
     document.getElementById("barcode").readOnly = true;
     document.getElementById("cancelEditButton").style.display = "inline-block";
@@ -899,6 +952,9 @@ async function startScanner(mode = "cart") {
     const scanner = document.getElementById("scanner");
     const stopButton = document.getElementById("stopScanner");
 
+    if (scannerStarting || html5QrCode) return;
+    scannerStarting = true;
+    document.getElementById("cameraPanel").hidden = false;
     try {
         lastCandidate = "";
         sameCandidateCount = 0;
@@ -999,6 +1055,8 @@ if (video) {
         alert("تعذر تشغيل الكاميرا: " + error);
 
         await stopScanner();
+    } finally {
+        scannerStarting = false;
     }
 }
 
