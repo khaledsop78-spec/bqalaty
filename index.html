@@ -218,6 +218,16 @@
         >
             حفظ المنتج
         </button>
+        
+<button
+    type="button"
+    id="cancelEditButton"
+    onclick="cancelEdit()"
+    style="display: none; background: #6b7280; color: white;"
+>
+    إلغاء التعديل
+</button>
+
     </div>
 
     <!-- المنتجات -->
@@ -297,7 +307,7 @@ async function logout() {
         if (scannerRunning) {
             await stopScanner();
         }
-
+cancelEdit();
         await auth.signOut();
 
         document.getElementById("loginMessage")
@@ -518,6 +528,8 @@ async function addProduct() {
         });
 
         document.getElementById("barcode").value = "";
+        document.getElementById("barcode").readOnly = false;
+        document.getElementById("cancelEditButton").style.display = "none";
         document.getElementById("name").value = "";
         document.getElementById("price").value = "";
 
@@ -570,6 +582,11 @@ if (
         addButton.textContent = "إضافة للسلة";
         addButton.onclick = () => addToCart(barcode);
 
+const editButton = document.createElement("button");
+editButton.textContent = "تعديل";
+editButton.style.background = "#f59e0b";
+editButton.style.color = "white";
+editButton.onclick = () => editProduct(barcode);
         const deleteButton = document.createElement("button");
         deleteButton.className = "delete-button";
         deleteButton.textContent = "حذف";
@@ -577,6 +594,9 @@ if (
 
         div.appendChild(info);
         div.appendChild(addButton);
+        
+div.appendChild(editButton);
+
         div.appendChild(deleteButton);
 
        
@@ -694,7 +714,38 @@ function changeQuantity(index, amount) {
 
 
         // حذف منتج من المنتجات المسجلة
-        
+
+function cancelEdit() {
+    document.getElementById("barcode").value = "";
+    document.getElementById("barcode").readOnly = false;
+    document.getElementById("name").value = "";
+    document.getElementById("price").value = "";
+
+    document.getElementById("cancelEditButton").style.display = "none";
+}
+
+function editProduct(barcode) {
+    const product = products[barcode];
+
+    if (!product) {
+        alert("المنتج غير موجود.");
+        return;
+    }
+
+    document.getElementById("barcode").value = barcode;
+    document.getElementById("barcode").readOnly = true;
+    document.getElementById("cancelEditButton").style.display = "inline-block";
+    document.getElementById("name").value = product.name;
+    document.getElementById("price").value = product.price;
+
+    document.getElementById("barcode").scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+
+    document.getElementById("name").focus();
+}
+
 async function deleteProduct(barcode) {
     if (!auth.currentUser) {
         alert("يجب تسجيل الدخول أولاً.");
@@ -912,7 +963,11 @@ await html5QrCode.start(
 await stopScanner();
 
 if (mode === "register") {
+
+if (!document.getElementById("barcode").readOnly) {
     document.getElementById("barcode").value = barcode;
+}
+
 } else {
     addToCart(barcode);
 }
@@ -946,7 +1001,13 @@ if (video) {
         await stopScanner();
     }
 }
+
 function startProductScanner() {
+    if (document.getElementById("barcode").readOnly) {
+        alert("لا يمكن تغيير الباركود أثناء تعديل المنتج.");
+        return;
+    }
+
     startScanner("register");
 }
 async function setCameraZoom(level) {
