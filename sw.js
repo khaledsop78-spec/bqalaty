@@ -1,8 +1,11 @@
 
-const CACHE_NAME = "bqalaty-offline-v5";
+const CACHE_NAME = "bqalaty-offline-v6";
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
+        "./manifest.json",
+    "./icon-192.png",
+    "./icon-512.png",
     "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js",
     "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js",
     "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js",
